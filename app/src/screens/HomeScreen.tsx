@@ -21,6 +21,13 @@ export function HomeScreen({ navigation }: Props) {
       const currentUser = await AuthService.getCurrentUser();
       if (currentUser) {
         setUser(currentUser);
+
+        // Auto-redirect based on role
+        if (currentUser.role === 'admin') {
+          navigation.navigate('AdminDashboard');
+        } else if (currentUser.role === 'teacher') {
+          navigation.navigate('TeacherSchedule');
+        }
       } else {
         // If no user found, redirect to login
         navigation.navigate('Login');
@@ -32,35 +39,31 @@ export function HomeScreen({ navigation }: Props) {
   };
 
   const handleLogout = async () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            setLoading(true);
-            try {
-              const result = await AuthService.logout();
-              if (result.success) {
-                navigation.navigate('Login');
-              } else {
-                Alert.alert('Error', result.message || 'Failed to logout');
-              }
-            } catch (error) {
-              Alert.alert('Error', 'An unexpected error occurred');
-            } finally {
-              setLoading(false);
+    Alert.alert('Logout', 'Are you sure you want to logout?', [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Logout',
+        style: 'destructive',
+        onPress: async () => {
+          setLoading(true);
+          try {
+            const result = await AuthService.logout();
+            if (result.success) {
+              navigation.navigate('Login');
+            } else {
+              Alert.alert('Error', result.message || 'Failed to logout');
             }
-          },
+          } catch (error) {
+            Alert.alert('Error', 'An unexpected error occurred');
+          } finally {
+            setLoading(false);
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const getInitials = (email: string, username?: string) => {
@@ -105,7 +108,7 @@ export function HomeScreen({ navigation }: Props) {
               Profile Information
             </Text>
             <Divider style={styles.divider} />
-            
+
             <View style={styles.profileItem}>
               <Text variant="labelLarge" style={styles.label}>
                 Email
@@ -148,17 +151,19 @@ export function HomeScreen({ navigation }: Props) {
               Quick Actions
             </Text>
             <Divider style={styles.divider} />
-            
+
             <View style={styles.actionButtons}>
               <Button
                 mode="outlined"
-                onPress={() => Alert.alert('Feature', 'Profile editing coming soon!')}
+                onPress={() =>
+                  Alert.alert('Feature', 'Profile editing coming soon!')
+                }
                 style={styles.actionButton}
                 icon="account-edit"
               >
                 Edit Profile
               </Button>
-              
+
               <Button
                 mode="outlined"
                 onPress={() => Alert.alert('Feature', 'Settings coming soon!')}
@@ -167,7 +172,7 @@ export function HomeScreen({ navigation }: Props) {
               >
                 Settings
               </Button>
-              
+
               <Button
                 mode="contained"
                 onPress={handleLogout}

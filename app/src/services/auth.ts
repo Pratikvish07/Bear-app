@@ -1,8 +1,22 @@
-import { signUp, confirmSignUp, signIn, signOut, getCurrentUser, fetchUserAttributes } from 'aws-amplify/auth';
+import {
+  signUp,
+  confirmSignUp,
+  signIn,
+  signOut,
+  getCurrentUser,
+  fetchUserAttributes,
+} from 'aws-amplify/auth';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import type { LoginCredentials, RegisterCredentials, ConfirmationData, User } from '../types';
+import type {
+  LoginCredentials,
+  RegisterCredentials,
+  ConfirmationData,
+  User,
+} from '../types';
+import { USE_MOCK_DATA, MOCK_USER_ROLE } from '../config/useMockData';
+import { MOCK_ADMIN, MOCK_TEACHERS } from './mockData';
 
 // Secure storage keys
 const STORAGE_KEYS = {
@@ -19,7 +33,7 @@ const storage = {
       await SecureStore.setItemAsync(key, value);
     }
   },
-  
+
   async getItem(key: string): Promise<string | null> {
     if (Platform.OS === 'web') {
       return await AsyncStorage.getItem(key);
@@ -27,7 +41,7 @@ const storage = {
       return await SecureStore.getItemAsync(key);
     }
   },
-  
+
   async deleteItem(key: string): Promise<void> {
     if (Platform.OS === 'web') {
       await AsyncStorage.removeItem(key);
@@ -39,10 +53,12 @@ const storage = {
 
 export class AuthService {
   // Register a new user
-  static async register(credentials: RegisterCredentials): Promise<{ success: boolean; message?: string }> {
+  static async register(
+    credentials: RegisterCredentials
+  ): Promise<{ success: boolean; message?: string }> {
     try {
       const { email, password, name } = credentials;
-      
+
       const result = await signUp({
         username: email,
         password,
@@ -56,7 +72,8 @@ export class AuthService {
 
       return {
         success: true,
-        message: 'Registration successful. Please check your email for confirmation code.',
+        message:
+          'Registration successful. Please check your email for confirmation code.',
       };
     } catch (error: any) {
       console.error('Registration error:', error);
@@ -68,10 +85,12 @@ export class AuthService {
   }
 
   // Confirm user registration
-  static async confirmRegistration(data: ConfirmationData): Promise<{ success: boolean; message?: string }> {
+  static async confirmRegistration(
+    data: ConfirmationData
+  ): Promise<{ success: boolean; message?: string }> {
     try {
       const { email, code } = data;
-      
+
       await confirmSignUp({
         username: email,
         confirmationCode: code,
@@ -85,19 +104,23 @@ export class AuthService {
       console.error('Confirmation error:', error);
       return {
         success: false,
-        message: error.message || 'Confirmation failed. Please check your code and try again.',
+        message:
+          error.message ||
+          'Confirmation failed. Please check your code and try again.',
       };
     }
   }
 
   // Sign in user
-  static async login(credentials: LoginCredentials): Promise<{ success: boolean; user?: User; message?: string }> {
+  static async login(
+    credentials: LoginCredentials
+  ): Promise<{ success: boolean; user?: User; message?: string }> {
     try {
       const { email, password } = credentials;
-      
+
       console.log('🔐 Starting login process...');
       console.log('📧 Email:', email);
-      
+
       // Try to sign out first to clear any existing session
       try {
         console.log('🚪 Attempting to sign out existing session...');
@@ -106,14 +129,14 @@ export class AuthService {
       } catch (signOutError) {
         console.log('ℹ️ No existing session to sign out');
       }
-      
+
       console.log('🔑 Attempting sign in with USER_PASSWORD_AUTH...');
       const result = await signIn({
         username: email,
         password,
         options: {
-          authFlowType: 'USER_PASSWORD_AUTH'  // Use USER_PASSWORD_AUTH instead of SRP for React Native compatibility
-        }
+          authFlowType: 'USER_PASSWORD_AUTH', // Use USER_PASSWORD_AUTH instead of SRP for React Native compatibility
+        },
       });
 
       console.log('✅ SignIn result:', result);
@@ -122,7 +145,7 @@ export class AuthService {
         console.log('👤 Fetching user details...');
         const user = await this.getCurrentUser();
         console.log('👤 User details:', user);
-        
+
         if (user) {
           console.log('💾 Storing user data...');
           await this.storeUserData(user);
@@ -148,7 +171,7 @@ export class AuthService {
       console.error('Error constructor:', error.constructor?.name);
       console.error('Underlying error:', error.underlyingError);
       console.error('Error cause:', error.cause);
-      
+
       // Try to extract more details
       if (error.underlyingError) {
         console.error('=== Underlying Error Details ===');
@@ -158,7 +181,7 @@ export class AuthService {
         console.error('JSON:', JSON.stringify(error.underlyingError, null, 2));
       }
       console.error('=========================');
-      
+
       // Handle already authenticated error
       if (error.name === 'UserAlreadyAuthenticatedException') {
         console.log('⚠️ User already authenticated, fetching details...');
@@ -176,15 +199,16 @@ export class AuthService {
           console.error('Failed to get current user:', getUserError);
         }
       }
-      
+
       // If it's an "Unknown" error, it might be a network/configuration issue
       if (error.name === 'Unknown') {
         return {
           success: false,
-          message: 'Connection error. Please check your internet connection and try again. If the problem persists, the user account may need to be recreated.',
+          message:
+            'Connection error. Please check your internet connection and try again. If the problem persists, the user account may need to be recreated.',
         };
       }
-      
+
       return {
         success: false,
         message: error.message || 'Login failed. Please try again.',
@@ -197,7 +221,7 @@ export class AuthService {
     try {
       await signOut();
       await this.clearUserData();
-      
+
       return {
         success: true,
         message: 'Logged out successfully',
@@ -213,10 +237,20 @@ export class AuthService {
 
   // Get current authenticated user
   static async getCurrentUser(): Promise<User | null> {
+    // Use mock data for UI testing
+    if (USE_MOCK_DATA) {
+      if (MOCK_USER_ROLE === 'admin') {
+        return MOCK_ADMIN;
+      } else if (MOCK_USER_ROLE === 'teacher') {
+        return MOCK_TEACHERS[0]; // Return first teacher
+      }
+      return null;
+    }
+
     try {
       const user = await getCurrentUser();
       const attributes = await fetchUserAttributes();
-      
+
       return {
         id: user.userId || '',
         email: attributes.email || user.signInDetails?.loginId || '',

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>FullCalendar Mobile Embed</title>
+
+    <!-- FullCalendar core + plugins (CDN for prototyping; bundle locally for production) -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.8/main.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/@fullcalendar/timegrid@6.1.8/main.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/@fullcalendar/daygrid@6.1.8/main.min.css"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.8/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/interaction@6.1.8/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/daygrid@6.1.8/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/timegrid@6.1.8/index.global.min.js"></script>
+
+    <style>
+      /* Layout */
+      html,
+      body,
+      #calendar {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Roboto',
+          'Helvetica Neue', Arial, sans-serif;
+        font-size: 15px;
+      }
+
+      /* Prevent parent overscroll & use native momentum scrolling on iOS */
+      html,
+      body {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        touch-action: manipulation;
+      }
+
+      /* Hide scrollbars on WebView for cleanliness */
+      ::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* Event performance hints */
+      .fc-event,
+      .fc-daygrid-event {
+        will-change: transform, top, left;
+        backface-visibility: hidden;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        box-shadow: none; /* avoid heavy paints on mobile */
+      }
+
+      /* Make event readable on small screens */
+      .fc .fc-event-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Lightweight theme support via data-theme attribute */
+      :root {
+        --bg: #ffffff;
+        --fg: #111827;
+        --event-bg: #3b82f6;
+        --event-fg: #fff;
+      }
+      [data-theme='dark'] {
+        --bg: #0b1220;
+        --fg: #e6eef8;
+        --event-bg: #2563eb;
+        --event-fg: #fff;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+      }
+
+      /* Calendar specific tweaks */
+      .fc {
+        background: var(--bg);
+        color: var(--fg);
+      }
+      .fc .fc-col-header-cell-cushion {
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .fc .fc-timegrid-slot-label {
+        font-size: 12px;
+        opacity: 0.8;
+      }
+      .fc .fc-toolbar-title {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      /* Make resize handle easier to touch */
+      .fc-event-resizer {
+        width: 26px;
+        height: 26px;
+        right: -8px;
+        bottom: -8px;
+        border-radius: 6px;
+        opacity: 0.9;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="calendar"></div>
+
+    <script>
+      /***************************
+       * RN ↔ WebView messaging helpers
+       ***************************/
+      function sendToRN(obj) {
+        try {
+          if (
+            window.ReactNativeWebView &&
+            window.ReactNativeWebView.postMessage
+          ) {
+            window.ReactNativeWebView.postMessage(JSON.stringify(obj));
+          }
+        } catch (e) {
+          // ignore in non-RN environments
+          console.warn('postMessage failed', e);
+        }
+      }
+
+      // batch updates helper to avoid spamming RN with many messages
+      let batched = [];
+      function batchSend(obj) {
+        batched.push(obj);
+        if (batched._t) return;
+        batched._t = setTimeout(() => {
+          sendToRN({ type: 'batch', payload: batched });
+          batched = [];
+          clearTimeout(batched._t);
+          batched._t = null;
+        }, 120); // small delay to group rapid updates
+      }
+
+      /***************************
+       * Calendar init
+       ***************************/
+      document.addEventListener('DOMContentLoaded', function () {
+        // Basic plugin list
+        const calendarEl = document.getElementById('calendar');
+
+        const calendar = new FullCalendar.Calendar(calendarEl, {
+          initialView: 'timeGridWeek',
+          headerToolbar: {
+            left: 'prev,next today',
+            center: 'title',
+            right: 'timeGridDay,timeGridWeek,dayGridMonth',
+          },
+
+          // Mobile optimized
+          nowIndicator: true,
+          editable: true, // allow drag & resize
+          selectable: true, // allow select to create event
+          selectMirror: true,
+          dayMaxEvents: true,
+          eventDisplay: 'block',
+          contentHeight: 'auto',
+          slotMinTime: '06:00:00',
+          slotMaxTime: '22:00:00',
+          eventMinHeight: 28,
+          longPressDelay: 50, // make touch feel responsive
+          dragScroll: true,
+
+
+          /* ---------------------
+           * Event handlers
+           * --------------------- */
+
+          select: function (info) {
+            // create a new provisional event and notify RN
+            const ev = {
+              id: 'ev_' + Date.now(),
+              title: 'New Appointment',
+              start: info.startStr,
+              end: info.endStr,
+              allDay: info.allDay || false,
+            };
+            calendar.addEvent(ev);
+
+            // inform RN (save to DB/backend)
+            batchSend({ type: 'create', event: ev });
+          },
+
+          eventAdd: function (addInfo) {
+            // fired when event is added programmatically or via select
+            const ev = addInfo.event;
+            batchSend({
+              type: 'added',
+              event: snapshotEvent(ev),
+            });
+          },
+
+          eventChange: function (changeInfo) {
+            // fired when event is dragged/resized/edited
+            const ev = changeInfo.event;
+            batchSend({
+              type: 'update',
+              event: snapshotEvent(ev),
+            });
+          },
+
+          eventRemove: function (removeInfo) {
+            batchSend({
+              type: 'delete',
+              event: { id: removeInfo.event.id },
+            });
+          },
+
+          eventClick: function (clickInfo) {
+            batchSend({ type: 'click', event: { id: clickInfo.event.id } });
+          },
+
+          // Allow external drops (if you later implement external drag in RN)
+          droppable: true,
+          drop: function (dropInfo) {
+            // if an external item was dropped, create event
+            const ev = {
+              id: 'ev_' + Date.now(),
+              title: dropInfo.draggedEl
+                ? dropInfo.draggedEl.dataset.title || 'Dragged'
+                : 'Dragged',
+              start: dropInfo.dateStr,
+              allDay: dropInfo.allDay || false,
+            };
+            calendar.addEvent(ev);
+            batchSend({ type: 'external-create', event: ev });
+          },
+
+          // small performance tweak: do not render unnecessary details
+          eventContent: function (arg) {
+            // simple title-only render to reduce layout cost
+            return {
+              html:
+                '<div class="fc-event-title">' +
+                escapeHtml(arg.event.title || '') +
+                '</div>',
+            };
+          },
+        });
+
+        // Render
+        calendar.render();
+
+        // Expose for debugging in devtools (optional)
+        window._fcCalendar = calendar;
+
+        // Listen for messages from RN to perform actions (init events, theme, updates)
+        window.addEventListener(
+          'message',
+          (e) => {
+            handleRNMessage(e.data);
+          },
+          false
+        );
+
+        // Also support message events on iOS WebView which sometimes uses different event
+        document.addEventListener(
+          'message',
+          (e) => {
+            handleRNMessage(e.data);
+          },
+          false
+        );
+
+        // Minimal focus handling for inputs inside calendar (post to RN)
+        document.addEventListener('focusin', () =>
+          sendToRN({ type: 'inputFocused' })
+        );
+        document.addEventListener('focusout', () =>
+          sendToRN({ type: 'inputBlurred' })
+        );
+
+        // passive touch move listener to reduce touch latency
+        window.addEventListener('touchmove', () => {}, { passive: true });
+
+        /***************************
+         * Helper functions
+         ***************************/
+        function handleRNMessage(raw) {
+          try {
+            const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (!data || !data.type) return;
+
+            switch (data.type) {
+              case 'initEvents':
+                // data.events expected as array of event objects
+                if (Array.isArray(data.events)) {
+                  // clear existing then add to avoid duplicates
+                  calendar.getEvents().forEach((ev) => ev.remove());
+                  data.events.forEach((ev) => calendar.addEvent(ev));
+                }
+                break;
+              case 'addEvent':
+                calendar.addEvent(data.event);
+                break;
+              case 'removeEvent':
+                const ev = calendar.getEventById(data.id);
+                if (ev) ev.remove();
+                break;
+              case 'updateEvent':
+                const ue = calendar.getEventById(data.event.id);
+                if (ue) {
+                  ue.setProp('title', data.event.title ?? ue.title);
+                  if (data.event.start) ue.setStart(data.event.start);
+                  if (data.event.end) ue.setEnd(data.event.end);
+                }
+                break;
+              case 'theme':
+                // data.theme: 'dark' or 'light'
+                if (data.theme === 'dark')
+                  document.documentElement.setAttribute('data-theme', 'dark');
+                else
+                  document.documentElement.setAttribute('data-theme', 'light');
+                break;
+              case 'focusEvent':
+                // optionally highlight or open
+                const fe = calendar.getEventById(data.id);
+                if (fe) {
+                  // scroll to event's start time
+                  if (fe.start) calendar.scrollToTime(fe.start);
+                }
+                break;
+              default:
+                // unknown actions ignored
+                break;
+            }
+          } catch (err) {
+            console.warn('Failed to parse RN message', err);
+          }
+        }
+
+        function snapshotEvent(ev) {
+          return {
+            id: ev.id,
+            title: ev.title,
+            start: ev.start ? ev.start.toISOString() : null,
+            end: ev.end ? ev.end.toISOString() : null,
+            allDay: ev.allDay || false,
+          };
+        }
+
+        function escapeHtml(text) {
+          return ('' + text).replace(/[&<>"'`=\/]/g, function (s) {
+            return {
+              '&': '&amp;',
+              '<': '&lt;',
+              '>': '&gt;',
+              '"': '&quot;',
+              "'": '&#39;',
+              '/': '&#x2F;',
+              '`': '&#x60;',
+              '=': '&#x3D;',
+            }[s];
+          });
+        }
+
+        // Notify RN that the calendar is ready
+        sendToRN({ type: 'ready' });
+      }); // DOMContentLoaded
+    </script>
+  </body>
+</html>

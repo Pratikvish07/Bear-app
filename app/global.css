@@ -1,0 +1,52 @@
+/* BEAR App Global Styles */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom utility classes */
+@layer utilities {
+  .text-shadow {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .card-hover {
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .card-hover:active {
+    transform: scale(0.98);
+  }
+}
+
+/* Custom component classes */
+@layer components {
+  .btn {
+    @apply px-6 py-3 rounded-lg font-semibold transition-all duration-200;
+  }
+
+  .btn-primary {
+    @apply bg-bear-accent text-white shadow-md;
+  }
+
+  .btn-secondary {
+    @apply bg-neutral-200 text-bear-primary;
+  }
+
+  .btn-outline {
+    @apply border-2 border-bear-accent text-bear-accent;
+  }
+
+  .input {
+    @apply border border-neutral-300 rounded-lg px-4 py-3 text-base;
+  }
+
+  .card {
+    @apply bg-white rounded-lg shadow-card p-4;
+  }
+
+  .badge {
+    @apply px-3 py-1 rounded-full text-sm font-medium;
+  }
+}
