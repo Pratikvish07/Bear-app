@@ -11,6 +11,8 @@ import {
   IconButton,
   Menu,
   Divider as PaperDivider,
+  Modal,
+  Portal,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -39,6 +41,8 @@ export function TeacherCalendarScreen({ navigation }: Props) {
   const [menuVisible, setMenuVisible] = useState(false);
   const [itemsKey, setItemsKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('month');
+  const [dateModalVisible, setDateModalVisible] = useState(false);
+  const [clickedDate, setClickedDate] = useState<string>('');
 
   useEffect(() => {
     loadInitialData();
@@ -202,44 +206,12 @@ export function TeacherCalendarScreen({ navigation }: Props) {
     const marked: any = {};
 
     Object.keys(appointments).forEach((date) => {
-      const dayAppointments = appointments[date];
-      const hasScheduled = dayAppointments.some(
-        (apt) => apt.status === 'scheduled'
-      );
-      const hasCompleted = dayAppointments.some(
-        (apt) => apt.status === 'completed'
-      );
-      const appointmentCount = dayAppointments.length;
-
       marked[date] = {
         marked: true,
-        dotColor: hasScheduled
-          ? '#2c5f7d'
-          : hasCompleted
-            ? '#4CAF50'
-            : '#F44336',
+        dotColor: '#2c5f7d',
         selected: date === selectedDate,
         selectedColor: '#d4a574',
         selectedTextColor: '#ffffff',
-        // Add custom styling for dates with appointments
-        customStyles: {
-          container: {
-            backgroundColor: hasScheduled
-              ? '#e8f4f8'
-              : hasCompleted
-                ? '#e8f5e9'
-                : '#ffebee',
-            borderRadius: 8,
-          },
-          text: {
-            color: hasScheduled
-              ? '#2c5f7d'
-              : hasCompleted
-                ? '#2e7d32'
-                : '#c62828',
-            fontWeight: 'bold',
-          },
-        },
       };
     });
 
@@ -248,38 +220,13 @@ export function TeacherCalendarScreen({ navigation }: Props) {
     if (!marked[today]) {
       marked[today] = {
         marked: false,
-        customStyles: {
-          container: {
-            borderWidth: 2,
-            borderColor: '#d4a574',
-            borderRadius: 8,
-          },
-          text: {
-            color: '#d4a574',
-            fontWeight: 'bold',
-          },
-        },
-      };
-    } else {
-      // If today has appointments, add border
-      marked[today].customStyles = {
-        ...marked[today].customStyles,
-        container: {
-          ...marked[today].customStyles.container,
-          borderWidth: 2,
-          borderColor: '#d4a574',
-        },
       };
     }
 
+    marked[today].selected = today === selectedDate;
+    marked[today].selectedColor = '#d4a574';
     marked[today].today = true;
-
-    // Mark selected date
-    if (selectedDate && marked[selectedDate]) {
-      marked[selectedDate].selected = true;
-      marked[selectedDate].selectedColor = '#d4a574';
-      marked[selectedDate].selectedTextColor = '#ffffff';
-    }
+    marked[today].todayTextColor = '#d4a574';
 
     return marked;
   }, [appointments, selectedDate]);
@@ -531,9 +478,18 @@ export function TeacherCalendarScreen({ navigation }: Props) {
       <View style={styles.calendarContainer}>
         <Calendar
           current={selectedDate}
-          onDayPress={(day: DateData) => setSelectedDate(day.dateString)}
+          onDayPress={(day: DateData) => {
+            setSelectedDate(day.dateString);
+            // If date has appointments, show modal
+            if (
+              appointments[day.dateString] &&
+              appointments[day.dateString].length > 0
+            ) {
+              setClickedDate(day.dateString);
+              setDateModalVisible(true);
+            }
+          }}
           markedDates={markedDates}
-          markingType={'custom'}
           theme={{
             selectedDayBackgroundColor: '#d4a574',
             selectedDayTextColor: '#ffffff',
@@ -555,52 +511,9 @@ export function TeacherCalendarScreen({ navigation }: Props) {
         />
 
         <View style={styles.legend}>
-          <Text variant="bodySmall" style={styles.legendTitle}>
-            Legend:
+          <Text variant="bodySmall" style={styles.legendText}>
+            💡 Tip: Click on any date with a dot to see all events for that day
           </Text>
-          <View style={styles.legendItems}>
-            <View style={styles.legendItem}>
-              <View
-                style={[
-                  styles.legendDot,
-                  {
-                    backgroundColor: '#e8f4f8',
-                    borderWidth: 1,
-                    borderColor: '#2c5f7d',
-                  },
-                ]}
-              />
-              <Text variant="bodySmall" style={styles.legendText}>
-                Scheduled
-              </Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View
-                style={[
-                  styles.legendDot,
-                  {
-                    backgroundColor: '#e8f5e9',
-                    borderWidth: 1,
-                    borderColor: '#4CAF50',
-                  },
-                ]}
-              />
-              <Text variant="bodySmall" style={styles.legendText}>
-                Completed
-              </Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View
-                style={[
-                  styles.legendDot,
-                  { borderWidth: 2, borderColor: '#d4a574' },
-                ]}
-              />
-              <Text variant="bodySmall" style={styles.legendText}>
-                Today
-              </Text>
-            </View>
-          </View>
         </View>
       </View>
 
@@ -687,6 +600,101 @@ export function TeacherCalendarScreen({ navigation }: Props) {
           </Card>
         </View>
       )}
+
+      {/* Date Events Modal */}
+      <Portal>
+        <Modal
+          visible={dateModalVisible}
+          onDismiss={() => setDateModalVisible(false)}
+          contentContainerStyle={styles.dateModalContainer}
+        >
+          <View style={styles.dateModalContent}>
+            <View style={styles.dateModalHeader}>
+              <Text variant="headlineSmall" style={styles.dateModalTitle}>
+                {clickedDate && formatDateHeader(clickedDate)}
+              </Text>
+              <IconButton
+                icon="close"
+                size={24}
+                onPress={() => setDateModalVisible(false)}
+              />
+            </View>
+
+            <PaperDivider style={styles.modalDivider} />
+
+            <ScrollView style={styles.dateModalScroll}>
+              {clickedDate &&
+                appointments[clickedDate] &&
+                appointments[clickedDate].map((appointment) => (
+                  <Card
+                    key={appointment.id}
+                    style={[
+                      styles.dateModalCard,
+                      {
+                        borderLeftColor: getClassTypeColor(
+                          appointment.classType
+                        ),
+                        borderLeftWidth: 4,
+                      },
+                    ]}
+                    onPress={() => {
+                      setDateModalVisible(false);
+                      navigation.navigate('AppointmentDetail', {
+                        appointmentId: appointment.id,
+                      });
+                    }}
+                  >
+                    <Card.Content>
+                      <View style={styles.dateModalCardHeader}>
+                        <Text style={styles.classTypeIcon}>
+                          {getClassTypeIcon(appointment.classType)}
+                        </Text>
+                        <Text
+                          variant="titleMedium"
+                          style={styles.dateModalCardTitle}
+                        >
+                          {appointment.classType}
+                        </Text>
+                      </View>
+
+                      <View style={styles.dateModalCardDetails}>
+                        <Text
+                          variant="bodySmall"
+                          style={styles.dateModalCardTime}
+                        >
+                          🕐 {appointment.startTime} - {appointment.endTime}
+                        </Text>
+                        <Text
+                          variant="bodySmall"
+                          style={styles.dateModalCardSchool}
+                        >
+                          🏫 {appointment.schoolName}
+                        </Text>
+                      </View>
+
+                      <Chip
+                        style={[
+                          styles.dateModalChip,
+                          {
+                            backgroundColor:
+                              appointment.status === 'completed'
+                                ? '#4CAF50'
+                                : '#2196F3',
+                          },
+                        ]}
+                        textStyle={styles.chipText}
+                        compact
+                      >
+                        {appointment.status.charAt(0).toUpperCase() +
+                          appointment.status.slice(1)}
+                      </Chip>
+                    </Card.Content>
+                  </Card>
+                ))}
+            </ScrollView>
+          </View>
+        </Modal>
+      </Portal>
     </SafeAreaView>
   );
 }
@@ -895,5 +903,58 @@ const styles = StyleSheet.create({
     marginTop: 16,
     color: '#2c5f7d',
     textAlign: 'center',
+  },
+  dateModalContainer: {
+    backgroundColor: 'white',
+    margin: 20,
+    borderRadius: 12,
+    maxHeight: '80%',
+  },
+  dateModalContent: {
+    padding: 20,
+  },
+  dateModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  dateModalTitle: {
+    fontWeight: 'bold',
+    flex: 1,
+    color: '#2c5f7d',
+  },
+  modalDivider: {
+    marginVertical: 12,
+  },
+  dateModalScroll: {
+    maxHeight: 400,
+  },
+  dateModalCard: {
+    marginBottom: 12,
+    backgroundColor: '#fff',
+    elevation: 2,
+  },
+  dateModalCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  dateModalCardTitle: {
+    fontWeight: 'bold',
+    flex: 1,
+  },
+  dateModalCardDetails: {
+    marginBottom: 8,
+  },
+  dateModalCardTime: {
+    color: '#666',
+    marginBottom: 4,
+  },
+  dateModalCardSchool: {
+    color: '#666',
+  },
+  dateModalChip: {
+    alignSelf: 'flex-start',
   },
 });
